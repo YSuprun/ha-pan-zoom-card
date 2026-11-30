@@ -1,6 +1,5 @@
 class HAPanZoomCard extends HTMLElement {
-  static async getConfigElement() {
-    await customElements.whenDefined("pan-zoom-card-editor");
+  static getConfigElement() {
     return document.createElement("pan-zoom-card-editor");
   }
 
@@ -20,7 +19,13 @@ class HAPanZoomCard extends HTMLElement {
     this.H = Number(config.height) || 1080;
     this._background = config.background === false ? "transparent" : "var(--card-background-color, var(--ha-card-background, #fff))";
 
-    const root = this.attachShadow({ mode: "open" });
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.replaceChildren();
 
     const style = document.createElement("style");
     style.textContent = `
