@@ -47,10 +47,19 @@ class HAPanZoomCard extends HTMLElement {
       const x=Math.max(0,Math.min(100,Number(item.x)||0)),y=Math.max(0,Math.min(100,Number(item.y)||0)),w=Math.max(.1,Math.min(100-x,Number(item.width)||20)),h=Math.max(.1,Math.min(100-y,Number(item.height)||20));
       wrap.style.left=x+"%";wrap.style.top=y+"%";wrap.style.width=w+"%";wrap.style.height=h+"%";
       const card=helpers.createCardElement(item.card);
-      if(item.transparent===true){
-        const transparency=Math.max(0,Math.min(100,Number(item.background_transparency??35)));
-        const background="color-mix(in srgb, var(--card-background-color, #fff) "+(100-transparency)+"%, transparent)";
-        card.style.setProperty("--ha-card-background",background,"important");
+      if (item.transparent === true) {
+        const transparency = Math.max(
+          0,
+          Math.min(100, Number(item.background_transparency ?? 35))
+        );
+        const opaquePart = 100 - transparency;
+        const background = "color-mix(in srgb, var(--card-background-color, #fff) " +
+          opaquePart + "%, transparent)";
+        // Set the variable on both the wrapper and card host so it inherits
+        // through the card's shadow root to its internal ha-card. Never use
+        // opacity on the card itself: text, icons and controls stay opaque.
+        wrap.style.setProperty("--ha-card-background", background, "important");
+        card.style.setProperty("--ha-card-background", background, "important");
       }
       if(this._hass)card.hass=this._hass;if(this._lovelace)card.lovelace=this._lovelace;wrap.appendChild(card);this._stage.appendChild(wrap)}
       await this._applyBackgroundImage();this.fit()
@@ -336,15 +345,30 @@ class HAPanZoomCardEditor extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config={...config};
-    delete this._config.transparent;
-    delete this._config.background;
-    if(!Array.isArray(this._config.cards)){
-      this._config.cards=this._config.card?[{id:"legacy-card",x:0,y:0,width:100,height:100,card:this._config.card}]:[];
-      delete this._config.card;
+    const next = { ...config };
+    // Legacy global opacity options are intentionally no longer supported.
+    delete next.transparent;
+    delete next.background;
+    if (!Array.isArray(next.cards)) {
+      next.cards = next.card
+        ? [{ id: "legacy-card", x: 0, y: 0, width: 100, height: 100, card: next.card }]
+        : [];
+      delete next.card;
     }
-    if(!Array.isArray(this._config.zones))this._config.zones=[];
-    this._selectedCard=Math.min(this._selectedCard||0,Math.max(0,this._config.cards.length-1));
+    if (!Array.isArray(next.zones)) next.zones = [];
+
+    // HA calls setConfig again after config-changed. If this is the exact
+    // config already held by the editor, do not rebuild the DOM: rebuilding
+    // ha-form destroys the active input, its focus and the editor scroll.
+    if (this._config && JSON.stringify(next) === JSON.stringify(this._config)) {
+      return;
+    }
+
+    this._config = next;
+    this._selectedCard = Math.min(
+      this._selectedCard || 0,
+      Math.max(0, this._config.cards.length - 1)
+    );
     this.render();
   }
   connectedCallback() {
