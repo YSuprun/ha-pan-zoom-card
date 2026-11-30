@@ -434,8 +434,10 @@ class HAPanZoomCardEditor extends HTMLElement {
 
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:12px";
-    const choose = document.createElement("ha-button");
+    const choose = document.createElement("button");
+    choose.type = "button";
     choose.textContent = this._config.card ? "Замінити картку" : "Додати картку";
+    choose.style.cssText = "border:0;border-radius:6px;padding:8px 14px;background:var(--primary-color);color:var(--text-primary-color);cursor:pointer";
     choose.addEventListener("click", () => {
       this._pickerVisible = true;
       this.render();
@@ -456,8 +458,10 @@ class HAPanZoomCardEditor extends HTMLElement {
       picker.addEventListener("config-changed", ev => this._pickCard(ev));
       section.appendChild(picker);
       if (this._pickerVisible && this._config.card) {
-        const cancel = document.createElement("ha-button");
+        const cancel = document.createElement("button");
+        cancel.type = "button";
         cancel.textContent = "Скасувати";
+        cancel.style.cssText = "margin-top:8px;border:1px solid var(--divider-color);border-radius:6px;padding:7px 12px;background:var(--card-background-color);color:var(--primary-text-color);cursor:pointer";
         cancel.addEventListener("click", () => {
           this._pickerVisible = false;
           this.render();
