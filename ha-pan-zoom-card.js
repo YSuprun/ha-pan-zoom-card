@@ -1,0 +1,386 @@
+class HAPanZoomCard extends HTMLElement {
+  static getConfigElement() {
+    return document.createElement("pan-zoom-card-editor");
+  }
+
+  static getStubConfig() {
+    return {
+      type: "custom:pan-zoom-card",
+      width: 1920,
+      height: 1080,
+      transparent: true,
+      background: true,
+      card: { type: "markdown", content: "HA Pan Zoom Card" }
+    };
+  }
+
+  setConfig(config) {
+    this.config = config;
+    this.W = Number(config.width) || 1920;
+    this.H = Number(config.height) || 1080;
+    this._background = config.background === false ? "transparent" : "var(--card-background-color, var(--ha-card-background, #fff))";
+
+    const root = this.attachShadow({ mode: "open" });
+
+    const style = document.createElement("style");
+    style.textContent = `
+      :host {
+        display: block;
+        width: 100%;
+        height: calc(100vh - 56px);
+        overflow: hidden;
+        margin: 0;
+        background: ${this._background};
+      }
+      .viewport {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        touch-action: none;
+        background: ${this._background};
+      }
+      .stage {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: ${this.W}px;
+        height: ${this.H}px;
+        transform-origin: 0 0;
+        will-change: transform;
+        background: ${this._background};
+      }
+    `;
+
+    this._viewport = document.createElement("div");
+    this._viewport.className = "viewport";
+
+    this._stage = document.createElement("div");
+    this._stage.className = "stage";
+
+    this._viewport.appendChild(this._stage);
+    root.append(style, this._viewport);
+
+    this.scale = 1;
+    this.x = 0;
+    this.y = 0;
+    this.pointers = new Map();
+    this.drag = null;
+    this.pinch = null;
+    this.moved = false;
+    this.initialized = false;
+
+    this._viewport.addEventListener("wheel", e => this.onWheel(e), {
+      passive: false
+    });
+
+    this._viewport.addEventListener("pointerdown", e => this.onDown(e));
+    this._viewport.addEventListener("pointermove", e => this.onMove(e));
+    this._viewport.addEventListener("pointerup", e => this.onUp(e));
+    this._viewport.addEventListener("pointercancel", e => this.onUp(e));
+
+    this._viewport.addEventListener("click", e => {
+      if (this.moved) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.moved = false;
+      }
+    }, true);
+
+    this._resizeObserver = new ResizeObserver(() => this.fit());
+    this._resizeObserver.observe(this._viewport);
+
+    this.createInnerCard();
+  }
+
+  async createInnerCard() {
+    try {
+      const helpers = await window.loadCardHelpers();
+
+      this._card = helpers.createCardElement(this.config.card);
+      this._card.style.width = `${this.W}px`;
+      this._card.style.maxWidth = "none";
+      if (this.config.transparent !== false) {
+        this._card.style.setProperty("--ha-card-background", "transparent", "important");
+        this._card.style.setProperty("--card-background-color", "transparent", "important");
+        this._card.style.setProperty("--ha-card-box-shadow", "none", "important");
+        this._card.style.setProperty("--ha-card-border-width", "0px", "important");
+      }
+
+      if (this._hass) this._card.hass = this._hass;
+      if (this._lovelace) this._card.lovelace = this._lovelace;
+
+      this._stage.appendChild(this._card);
+      if (this.config.image) {
+        this._stage.style.backgroundImage = `url("${String(this.config.image).replace(/["\\\\]/g, "")}")`;
+        this._stage.style.backgroundSize = this.config.image_fit || "cover";
+        this._stage.style.backgroundPosition = "center";
+        this._stage.style.backgroundRepeat = "no-repeat";
+      }
+      this.fit();
+    } catch (err) {
+      console.error("HAPanZoomCard: card creation failed", err);
+      this._stage.textContent = "Не вдалося створити внутрішню картку";
+    }
+  }
+
+  set hass(value) {
+    this._hass = value;
+    if (this._card) this._card.hass = value;
+  }
+
+  set lovelace(value) {
+    this._lovelace = value;
+    if (this._card) this._card.lovelace = value;
+  }
+
+  getCardSize() {
+    return 10;
+  }
+
+  fit() {
+    if (!this._viewport) return;
+
+    const r = this._viewport.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+
+    if (!this.initialized) {
+      this.scale = Math.min(r.width / this.W, r.height / this.H);
+      this.x = (r.width - this.W * this.scale) / 2;
+      this.y = (r.height - this.H * this.scale) / 2;
+      this.initialized = true;
+    }
+
+    this.apply();
+  }
+
+  apply() {
+    this._stage.style.transform =
+      `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
+  }
+
+  zoom(factor, cx, cy) {
+    const old = this.scale;
+    const next = Math.max(0.2, Math.min(5, old * factor));
+
+    this.x = cx - (cx - this.x) * next / old;
+    this.y = cy - (cy - this.y) * next / old;
+    this.scale = next;
+    this.apply();
+  }
+
+  onWheel(e) {
+    e.preventDefault();
+
+    const r = this._viewport.getBoundingClientRect();
+
+    this.zoom(
+      Math.exp(-e.deltaY * 0.0015),
+      e.clientX - r.left,
+      e.clientY - r.top
+    );
+  }
+
+  onDown(e) {
+    const touch = e.pointerType === "touch";
+    const mousePan = e.pointerType === "mouse" &&
+      (e.ctrlKey || e.button === 1);
+
+    if (!touch && !mousePan) return;
+
+    if (e.pointerType === "mouse") e.preventDefault();
+
+    this.pointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY
+    });
+
+    this._viewport.setPointerCapture(e.pointerId);
+
+    if (this.pointers.size === 1) {
+      this.drag = {
+        x: e.clientX,
+        y: e.clientY,
+        baseX: this.x,
+        baseY: this.y
+      };
+    }
+
+    if (this.pointers.size === 2) {
+      const p = [...this.pointers.values()];
+      const midX = (p[0].x + p[1].x) / 2;
+      const midY = (p[0].y + p[1].y) / 2;
+
+      this.pinch = {
+        distance: Math.hypot(
+          p[0].x - p[1].x,
+          p[0].y - p[1].y
+        ),
+        scale: this.scale,
+        anchorX: (midX - this.x) / this.scale,
+        anchorY: (midY - this.y) / this.scale
+      };
+    }
+  }
+
+  onMove(e) {
+    if (!this.pointers.has(e.pointerId)) return;
+
+    this.pointers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY
+    });
+
+    if (this.pointers.size === 2 && this.pinch) {
+      const p = [...this.pointers.values()];
+      const midX = (p[0].x + p[1].x) / 2;
+      const midY = (p[0].y + p[1].y) / 2;
+
+      const distance = Math.hypot(
+        p[0].x - p[1].x,
+        p[0].y - p[1].y
+      );
+
+      this.scale = Math.max(0.2, Math.min(
+        5,
+        this.pinch.scale * distance / this.pinch.distance
+      ));
+
+      const r = this._viewport.getBoundingClientRect();
+
+      this.x = midX - r.left - this.pinch.anchorX * this.scale;
+      this.y = midY - r.top - this.pinch.anchorY * this.scale;
+
+      this.moved = true;
+      this.apply();
+      e.preventDefault();
+      return;
+    }
+
+    if (this.pointers.size === 1 && this.drag) {
+      const dx = e.clientX - this.drag.x;
+      const dy = e.clientY - this.drag.y;
+
+      if (Math.abs(dx) + Math.abs(dy) > 5) this.moved = true;
+
+      if (this.moved) {
+        this.x = this.drag.baseX + dx;
+        this.y = this.drag.baseY + dy;
+        this.apply();
+        e.preventDefault();
+      }
+    }
+  }
+
+  onUp(e) {
+    this.pointers.delete(e.pointerId);
+
+    if (this.pointers.size === 0) {
+      this.drag = null;
+      this.pinch = null;
+    } else if (this.pointers.size === 1) {
+      const p = [...this.pointers.values()][0];
+
+      this.drag = {
+        x: p.x,
+        y: p.y,
+        baseX: this.x,
+        baseY: this.y
+      };
+
+      this.pinch = null;
+    }
+
+    if (this.moved) {
+      setTimeout(() => { this.moved = false; }, 150);
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._resizeObserver) this._resizeObserver.disconnect();
+  }
+}
+
+customElements.define("pan-zoom-card", HAPanZoomCard);
+
+
+// Home Assistant visual configuration editor. The embedded card itself remains
+// editable as YAML, while the card dimensions and appearance use native HA form controls.
+class HAPanZoomCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...config };
+    this.render();
+  }
+
+  connectedCallback() {
+    if (this._config) this.render();
+  }
+
+  render() {
+    if (!this._config) return;
+    this.innerHTML = "";
+    const form = document.createElement("ha-form");
+    form.hass = this._hass;
+    form.data = {
+      width: this._config.width ?? 1920,
+      height: this._config.height ?? 1080,
+      image: this._config.image ?? "",
+      image_fit: this._config.image_fit ?? "cover",
+      background: this._config.background !== false,
+      transparent: this._config.transparent !== false
+    };
+    form.schema = [
+      { name: "width", label: "Роздільна здатність: ширина", selector: { number: { min: 1, max: 10000, mode: "box" } } },
+      { name: "height", label: "Роздільна здатність: висота", selector: { number: { min: 1, max: 10000, mode: "box" } } },
+      { name: "image", label: "Фонове зображення (URL або /local/...)", selector: { text: {} } },
+      { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "cover", label: "Заповнити" }, { value: "contain", label: "Вмістити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
+      { name: "background", label: "Показувати фон картки", selector: { boolean: {} } },
+      { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } }
+    ];
+    form.addEventListener("value-changed", (ev) => {
+      ev.stopPropagation();
+      this._config = { ...this._config, ...ev.detail.value };
+      this._fireChanged();
+    });
+
+    const heading = document.createElement("div");
+    heading.textContent = "Внутрішня картка (YAML)";
+    heading.style.cssText = "font-weight:500;margin:16px 0 8px";
+    const yaml = document.createElement("ha-yaml-editor");
+    yaml.hass = this._hass;
+    yaml.defaultValue = JSON.stringify(this._config.card || { type: "markdown", content: "HA Pan Zoom Card" }, null, 2);
+    yaml.value = yaml.defaultValue;
+    yaml.addEventListener("value-changed", async (ev) => {
+      ev.stopPropagation();
+      try {
+        const helpers = await window.loadCardHelpers();
+        const parsed = await helpers.parseConfig(ev.detail.value);
+        this._config = { ...this._config, card: parsed };
+        this._fireChanged();
+      } catch (err) {
+        console.warn("HAPanZoomCard: inner card YAML is not valid yet", err);
+      }
+    });
+    this.append(form, heading, yaml);
+  }
+
+  set hass(value) {
+    this._hass = value;
+    const form = this.querySelector("ha-form");
+    const yaml = this.querySelector("ha-yaml-editor");
+    if (form) form.hass = value;
+    if (yaml) yaml.hass = value;
+  }
+
+  _fireChanged() {
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      detail: { config: this._config },
+      bubbles: true,
+      composed: true
+    }));
+  }
+}
+
+if (!customElements.get("pan-zoom-card-editor")) {
+  customElements.define("pan-zoom-card-editor", HAPanZoomCardEditor);
+}
