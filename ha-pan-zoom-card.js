@@ -300,7 +300,9 @@ class HAPanZoomCard extends HTMLElement {
   }
 }
 
-customElements.define("pan-zoom-card", HAPanZoomCard);
+if (!customElements.get("pan-zoom-card")) {
+  customElements.define("pan-zoom-card", HAPanZoomCard);
+}
 
 
 // Home Assistant visual configuration editor. The embedded card itself remains
