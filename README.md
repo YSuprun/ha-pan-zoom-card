@@ -14,7 +14,7 @@ HACS manages the frontend resource; no manual folder creation, file copying, or 
 
 ## Configure
 
-Add **HA Pan Zoom Card** from the dashboard card picker. The visual editor provides the virtual canvas size, optional background image, image fitting, and transparency options. The embedded card configuration is currently edited in the YAML editor.
+Add **HA Pan Zoom Card** from the dashboard card picker. The visual editor provides the virtual canvas size, optional background image, image fitting, and transparency options. Add or replace the embedded card using Home Assistant's native card picker, then configure it in Home Assistant's native card editor. No manual YAML editing is needed for cards that provide a visual editor.
 
 Example:
 
