@@ -89,11 +89,22 @@ class HAPanZoomCard extends HTMLElement {
     this._resizeObserver = new ResizeObserver(() => this.fit());
     this._resizeObserver.observe(this._viewport);
 
-    this.createInnerCard();
+    // A card added with only { type: "custom:pan-zoom-card" } has no
+    // embedded card yet. Keep the canvas alive and wait for the editor
+    // to supply one instead of passing undefined to HA's card factory.
+    if (this.config.card && this.config.card.type) {
+      this.createInnerCard();
+    } else {
+      this._stage.textContent = "Додайте внутрішню картку в налаштуваннях Pan Zoom Card";
+      this._stage.style.display = "grid";
+      this._stage.style.placeItems = "center";
+      this._stage.style.color = "var(--secondary-text-color)";
+    }
   }
 
   async createInnerCard() {
     try {
+      if (!this.config?.card?.type) return;
       const helpers = await window.loadCardHelpers();
 
       this._card = helpers.createCardElement(this.config.card);
