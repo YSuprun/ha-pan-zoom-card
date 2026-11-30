@@ -452,7 +452,9 @@ class HAPanZoomCardEditor extends HTMLElement {
       image: this._config.image
         ? (typeof this._config.image === "object"
             ? this._config.image
-            : { media_content_id: this._config.image, media_content_type: "image" })
+            : (this._config.image.startsWith("media-source://")
+                ? { media_content_id: this._config.image, media_content_type: "image" }
+                : undefined))
         : undefined,
       image_url: this._config.image_url ??
         (typeof this._config.image === "string" && !this._config.image.startsWith("media-source://")
@@ -476,6 +478,10 @@ class HAPanZoomCardEditor extends HTMLElement {
       const values = { ...ev.detail.value };
       if (values.image && typeof values.image === "object") {
         values.image = values.image.media_content_id || "";
+        if (values.image) values.image_url = "";
+      }
+      if (values.image_url && values.image_url !== this._config.image_url) {
+        values.image = "";
       }
       this._config = { ...this._config, ...values };
       this._fireChanged();
