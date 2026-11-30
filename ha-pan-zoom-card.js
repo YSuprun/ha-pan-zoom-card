@@ -147,12 +147,13 @@ class HAPanZoomCard extends HTMLElement {
       return;
     }
 
-    let imageUrl = String(imageValue);
+    const requestedImage = String(imageValue);
+    let imageUrl = requestedImage;
     if (imageUrl.startsWith("media-source://")) {
       try {
         if (!this._hass) return;
         const resolved = await this._hass.callWS({
-          type: "media_source/resolve",
+          type: "media_source/resolve_media",
           media_content_id: imageUrl
         });
         imageUrl = resolved.url;
@@ -161,6 +162,12 @@ class HAPanZoomCard extends HTMLElement {
         return;
       }
     }
+
+    if (!this._stage || requestedImage !== String(
+      this.config.image && typeof this.config.image === "object"
+        ? this.config.image.media_content_id
+        : this.config.image || this.config.image_url || ""
+    )) return;
 
     this._stage.style.backgroundImage = `url("${imageUrl.replace(/["\\\\]/g, "")}")`;
     this._stage.style.backgroundSize = this.config.image_fit || "cover";
