@@ -11,7 +11,8 @@ class HAPanZoomCard extends HTMLElement {
       background: true,
       fit_to_screen: true,
       double_tap_to_fit: true,
-      card: { type: "markdown", content: "HA Pan Zoom Card" }
+      cards: [{ id: "card-1", x: 5, y: 5, width: 30, height: 25, card: { type: "markdown", content: "HA Pan Zoom Card" } }],
+      zones: []
     };
   }
 
@@ -245,6 +246,7 @@ class HAPanZoomCard extends HTMLElement {
       this.y = midY - r.top - this.pinch.anchorY * this.scale;
 
       this.moved = true;
+      this.userAdjusted = true;
       this.apply();
       e.preventDefault();
       return;
