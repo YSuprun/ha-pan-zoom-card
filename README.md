@@ -87,6 +87,12 @@ The plan canvas itself is always transparent. The surrounding panel background (
 
 Each entry in `zones[]` has `id`, `name`, percentage `x`, `y`, `width`, `height`, `color` and `opacity` (0–1). Opacity affects the fill only; the outline and label remain visible. Zones are independent from the `cards[]` collection.
 
+## Version 1.1.4
+
+- Removed the obsolete global `transparent` and `background` options. The plan canvas remains transparent.
+- Added per-card `transparent` and `background_transparency` controls in the selected card's settings.
+- Fixed editor updates so changing values does not rebuild the form and lose input focus or scroll position.
+
 ## Gestures
 
 - Touch: one-finger drag on the empty plan pans; two-finger pinch zooms. Double-tap restores the full plan.
