@@ -32,7 +32,7 @@ class HAPanZoomCard extends HTMLElement {
       :host {
         display: block;
         width: 100%;
-        height: calc(100vh - 56px);
+        height: 100%;
         overflow: hidden;
         margin: 0;
         background: ${this._background};
@@ -141,44 +141,61 @@ class HAPanZoomCard extends HTMLElement {
     const imageValue = selected && typeof selected === "object"
       ? selected.media_content_id
       : selected || this.config.image_url || "";
+    const requestedImage = String(imageValue || "");
 
-    if (!imageValue) {
+    if (!requestedImage) {
+      this._backgroundImageSource = "";
+      this._backgroundImagePromise = null;
       this._stage.style.backgroundImage = "";
       return;
     }
 
-    const requestedImage = String(imageValue);
-    let imageUrl = requestedImage;
-    if (imageUrl.startsWith("media-source://")) {
-      try {
-        if (!this._hass) return;
-        const resolved = await this._hass.callWS({
-          type: "media_source/resolve_media",
-          media_content_id: imageUrl
-        });
-        imageUrl = resolved.url;
-      } catch (err) {
-        console.warn("HAPanZoomCard: could not resolve background image", err);
-        return;
-      }
+    // Do not resolve the same media-source URL on every hass state update.
+    if (this._backgroundImageSource === requestedImage) {
+      if (this._backgroundImagePromise) return this._backgroundImagePromise;
+      return;
     }
 
-    if (!this._stage || requestedImage !== String(
-      this.config.image && typeof this.config.image === "object"
-        ? this.config.image.media_content_id
-        : this.config.image || this.config.image_url || ""
-    )) return;
+    this._backgroundImageSource = requestedImage;
+    this._backgroundImagePromise = (async () => {
+      let imageUrl = requestedImage;
+      if (imageUrl.startsWith("media-source://")) {
+        try {
+          if (!this._hass) {
+            this._backgroundImageSource = null;
+            return;
+          }
+          const resolved = await this._hass.callWS({
+            type: "media_source/resolve_media",
+            media_content_id: requestedImage
+          });
+          imageUrl = resolved.url;
+        } catch (err) {
+          console.warn("HAPanZoomCard: could not resolve background image", err);
+          if (this._backgroundImageSource === requestedImage) {
+            this._backgroundImageSource = null;
+          }
+          return;
+        }
+      }
 
-    this._stage.style.backgroundImage = `url("${imageUrl.replace(/["\\\\]/g, "")}")`;
-    this._stage.style.backgroundSize = this.config.image_fit || "cover";
-    this._stage.style.backgroundPosition = "center";
-    this._stage.style.backgroundRepeat = "no-repeat";
+      if (!this._stage || this._backgroundImageSource !== requestedImage) return;
+
+      this._stage.style.backgroundImage = `url("${imageUrl.replace(/["\\\\]/g, "")}")`;
+      this._stage.style.backgroundSize = this.config.image_fit || "cover";
+      this._stage.style.backgroundPosition = "center";
+      this._stage.style.backgroundRepeat = "no-repeat";
+      this._backgroundImagePromise = null;
+    })();
+
+    return this._backgroundImagePromise;
   }
 
   set hass(value) {
     this._hass = value;
     if (this._card) this._card.hass = value;
-    if (this._stage && (this.config.image || this.config.image_url)) {
+    if (this._stage && (this.config.image || this.config.image_url) &&
+        this._backgroundImageSource == null) {
       this._applyBackgroundImage();
     }
   }
