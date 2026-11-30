@@ -9,6 +9,8 @@ class HAPanZoomCard extends HTMLElement {
       height: 1080,
       transparent: true,
       background: true,
+      fit_to_screen: true,
+      double_tap_to_fit: true,
       card: { type: "markdown", content: "HA Pan Zoom Card" }
     };
   }
@@ -21,6 +23,8 @@ class HAPanZoomCard extends HTMLElement {
     this.W = Number(config.width) || 1920;
     this.H = Number(config.height) || 1080;
     this._background = config.background === false ? "transparent" : "var(--card-background-color, var(--ha-card-background, #fff))";
+    this._fitToScreen = config.fit_to_screen !== false;
+    this._doubleTapToFit = config.double_tap_to_fit !== false;
 
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
@@ -77,6 +81,8 @@ class HAPanZoomCard extends HTMLElement {
     this.pinch = null;
     this.moved = false;
     this.initialized = false;
+    this.userAdjusted = false;
+    this._lastTap = null;
 
     this._viewport.addEventListener("wheel", e => this.onWheel(e), {
       passive: false
@@ -86,6 +92,12 @@ class HAPanZoomCard extends HTMLElement {
     this._viewport.addEventListener("pointermove", e => this.onMove(e));
     this._viewport.addEventListener("pointerup", e => this.onUp(e));
     this._viewport.addEventListener("pointercancel", e => this.onUp(e));
+    this._viewport.addEventListener("dblclick", e => {
+      if (!this._doubleTapToFit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.fit(true);
+    });
 
     this._viewport.addEventListener("click", e => {
       if (this.moved) {
@@ -212,16 +224,25 @@ class HAPanZoomCard extends HTMLElement {
     return 10;
   }
 
-  fit() {
+  fit(force = false) {
     if (!this._viewport) return;
 
     const r = this._viewport.getBoundingClientRect();
     if (!r.width || !r.height) return;
 
-    if (!this.initialized) {
+    // Keep the canvas fitted on first render and on panel resize until
+    // the user takes control. A forced fit is used by the double-tap gesture.
+    if (force || (!this.initialized && this._fitToScreen) ||
+        (this._fitToScreen && !this.userAdjusted)) {
       this.scale = Math.min(r.width / this.W, r.height / this.H);
       this.x = (r.width - this.W * this.scale) / 2;
       this.y = (r.height - this.H * this.scale) / 2;
+      this.initialized = true;
+      this.userAdjusted = false;
+    } else if (!this.initialized) {
+      this.scale = 1;
+      this.x = 0;
+      this.y = 0;
       this.initialized = true;
     }
 
@@ -240,6 +261,7 @@ class HAPanZoomCard extends HTMLElement {
     this.x = cx - (cx - this.x) * next / old;
     this.y = cy - (cy - this.y) * next / old;
     this.scale = next;
+    this.userAdjusted = true;
     this.apply();
   }
 
@@ -340,6 +362,7 @@ class HAPanZoomCard extends HTMLElement {
       if (this.moved) {
         this.x = this.drag.baseX + dx;
         this.y = this.drag.baseY + dy;
+        this.userAdjusted = true;
         this.apply();
         e.preventDefault();
       }
@@ -347,7 +370,23 @@ class HAPanZoomCard extends HTMLElement {
   }
 
   onUp(e) {
+    const wasTouch = e.pointerType === "touch";
+    const tapX = e.clientX;
+    const tapY = e.clientY;
+    const wasTap = wasTouch && !this.moved && this.pointers.size === 1;
     this.pointers.delete(e.pointerId);
+
+    if (wasTap && this._doubleTapToFit) {
+      const now = Date.now();
+      const previous = this._lastTap;
+      if (previous && now - previous.time < 350 &&
+          Math.hypot(tapX - previous.x, tapY - previous.y) < 40) {
+        this._lastTap = null;
+        this.fit(true);
+      } else {
+        this._lastTap = { time: now, x: tapX, y: tapY };
+      }
+    }
 
     if (this.pointers.size === 0) {
       this.drag = null;
@@ -494,7 +533,9 @@ class HAPanZoomCardEditor extends HTMLElement {
           : ""),
       image_fit: this._config.image_fit ?? "cover",
       background: this._config.background !== false,
-      transparent: this._config.transparent !== false
+      transparent: this._config.transparent !== false,
+      fit_to_screen: this._config.fit_to_screen !== false,
+      double_tap_to_fit: this._config.double_tap_to_fit !== false
     };
     form.schema = [
       { name: "width", label: "Ширина полотна (px)", selector: { number: { min: 1, max: 10000, mode: "box" } } },
@@ -503,7 +544,9 @@ class HAPanZoomCardEditor extends HTMLElement {
       { name: "image_url", label: "Або URL / шлях /local/...", selector: { text: {} } },
       { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "cover", label: "Заповнити" }, { value: "contain", label: "Вмістити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
       { name: "background", label: "Показувати фон картки", selector: { boolean: {} } },
-      { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } }
+      { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } },
+      { name: "fit_to_screen", label: "Автоматично вписувати полотно в панель", selector: { boolean: {} } },
+      { name: "double_tap_to_fit", label: "Подвійний тап — повернути повний огляд", selector: { boolean: {} } }
     ];
     form.addEventListener("value-changed", ev => {
       ev.stopPropagation();
