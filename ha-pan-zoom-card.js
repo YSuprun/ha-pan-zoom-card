@@ -189,7 +189,7 @@ class HAPanZoomCard extends HTMLElement {
       y: e.clientY
     });
 
-    this._viewport.setPointerCapture(e.pointerId);
+    if (mousePan || !e.target.closest?.(".overlay-card")) this._viewport.setPointerCapture(e.pointerId);
 
     if (this.pointers.size === 1 && !e.target.closest?.(".overlay-card")) {
       this.drag = {
@@ -201,6 +201,7 @@ class HAPanZoomCard extends HTMLElement {
     }
 
     if (this.pointers.size === 2) {
+      for (const id of this.pointers.keys()) { try { this._viewport.setPointerCapture(id); } catch (_) {} }
       const p = [...this.pointers.values()];
       const midX = (p[0].x + p[1].x) / 2;
       const midY = (p[0].y + p[1].y) / 2;
