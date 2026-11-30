@@ -7,8 +7,6 @@ class HAPanZoomCard extends HTMLElement {
     return {
       width: 1920,
       height: 1080,
-      transparent: true,
-      background: true,
       fit_to_screen: true,
       double_tap_to_fit: true,
       cards: [{ id: "card-1", x: 5, y: 5, width: 30, height: 25, card: { type: "markdown", content: "HA Pan Zoom Card" } }],
@@ -19,7 +17,7 @@ class HAPanZoomCard extends HTMLElement {
   setConfig(config) {
     this.config={...config};this._cards=Array.isArray(config.cards)?config.cards:(config.card?[{id:"legacy-card",x:0,y:0,width:100,height:100,card:config.card}]:[]);
     this._zones=Array.isArray(config.zones)?config.zones:[];this._backgroundImageSource=null;this._backgroundImagePromise=null;
-    this.W=Number(config.width)||1920;this.H=Number(config.height)||1080;this._background=config.background===false?"transparent":"var(--card-background-color, var(--ha-card-background, #fff))";
+    this.W=Number(config.width)||1920;this.H=Number(config.height)||1080;this._background="transparent";
     this._fitToScreen=config.fit_to_screen!==false;this._doubleTapToFit=config.double_tap_to_fit!==false;
     if(this._resizeObserver){this._resizeObserver.disconnect();this._resizeObserver=null}
     const root=this.shadowRoot||this.attachShadow({mode:"open"});root.replaceChildren();
@@ -48,7 +46,12 @@ class HAPanZoomCard extends HTMLElement {
       const wrap=document.createElement("div");wrap.className="overlay-card";wrap.dataset.cardId=item.id||"";
       const x=Math.max(0,Math.min(100,Number(item.x)||0)),y=Math.max(0,Math.min(100,Number(item.y)||0)),w=Math.max(.1,Math.min(100-x,Number(item.width)||20)),h=Math.max(.1,Math.min(100-y,Number(item.height)||20));
       wrap.style.left=x+"%";wrap.style.top=y+"%";wrap.style.width=w+"%";wrap.style.height=h+"%";
-      const card=helpers.createCardElement(item.card);if(this.config.transparent!==false){card.style.setProperty("--ha-card-background","transparent","important");card.style.setProperty("--card-background-color","transparent","important");card.style.setProperty("--ha-card-box-shadow","none","important");card.style.setProperty("--ha-card-border-width","0px","important")}
+      const card=helpers.createCardElement(item.card);
+      if(item.transparent===true){
+        const transparency=Math.max(0,Math.min(100,Number(item.background_transparency??35)));
+        const background="color-mix(in srgb, var(--card-background-color, #fff) "+(100-transparency)+"%, transparent)";
+        card.style.setProperty("--ha-card-background",background,"important");
+      }
       if(this._hass)card.hass=this._hass;if(this._lovelace)card.lovelace=this._lovelace;wrap.appendChild(card);this._stage.appendChild(wrap)}
       await this._applyBackgroundImage();this.fit()
     }catch(err){console.error("HAPanZoomCard: card creation failed",err)}
@@ -334,6 +337,8 @@ class HAPanZoomCardEditor extends HTMLElement {
 
   setConfig(config) {
     this._config={...config};
+    delete this._config.transparent;
+    delete this._config.background;
     if(!Array.isArray(this._config.cards)){
       this._config.cards=this._config.card?[{id:"legacy-card",x:0,y:0,width:100,height:100,card:this._config.card}]:[];
       delete this._config.card;
@@ -438,8 +443,6 @@ class HAPanZoomCardEditor extends HTMLElement {
           ? this._config.image
           : ""),
       image_fit: this._config.image_fit ?? "contain",
-      background: this._config.background !== false,
-      transparent: this._config.transparent !== false,
       fit_to_screen: this._config.fit_to_screen !== false,
       double_tap_to_fit: this._config.double_tap_to_fit !== false
     };
@@ -449,8 +452,6 @@ class HAPanZoomCardEditor extends HTMLElement {
       { name: "image", label: "Фонове зображення з медіатеки", selector: { media: { accept: ["image/*"], image_upload: true } } },
       { name: "image_url", label: "Або URL / шлях /local/...", selector: { text: {} } },
       { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "contain", label: "Вмістити" }, { value: "cover", label: "Заповнити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
-      { name: "background", label: "Показувати фон картки", selector: { boolean: {} } },
-      { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } },
       { name: "fit_to_screen", label: "Автоматично вписувати полотно в панель", selector: { boolean: {} } },
       { name: "double_tap_to_fit", label: "Подвійний тап — повернути повний огляд", selector: { boolean: {} } }
     ];
@@ -560,8 +561,8 @@ class HAPanZoomCardEditor extends HTMLElement {
     if(cards.length){
       const select=document.createElement("select");select.style.cssText="padding:8px;margin:8px";cards.forEach((c,i)=>{let o=document.createElement("option");o.value=i;o.textContent=(i+1)+". "+(c.card?.type||c.id);select.appendChild(o)});select.value=selected;select.addEventListener("change",()=>{this._selectedCard=Number(select.value);this.render()});multi.appendChild(select);
       const remove=document.createElement("button");remove.type="button";remove.textContent="Видалити";remove.style.cssText=add.style.cssText;remove.addEventListener("click",()=>{let a=[...cards];a.splice(selected,1);this._config={...this._config,cards:a};this._selectedCard=Math.max(0,selected-1);this._fireChanged();this.render()});multi.appendChild(remove);
-      const item=cards[selected],position=document.createElement("ha-form");position.hass=this._hass;position.data={x:item.x??0,y:item.y??0,width:item.width??25,height:item.height??20};
-      position.schema=[{name:"x",label:"X — зліва (%)",selector:{number:{min:0,max:100,step:.5,mode:"box"}}},{name:"y",label:"Y — зверху (%)",selector:{number:{min:0,max:100,step:.5,mode:"box"}}},{name:"width",label:"Ширина картки (%)",selector:{number:{min:.1,max:100,step:.5,mode:"box"}}},{name:"height",label:"Висота картки (%)",selector:{number:{min:.1,max:100,step:.5,mode:"box"}}}];
+      const item=cards[selected],position=document.createElement("ha-form");position.hass=this._hass;position.data={x:item.x??0,y:item.y??0,width:item.width??25,height:item.height??20,transparent:item.transparent===true,background_transparency:item.background_transparency??35};
+      position.schema=[{name:"x",label:"X — зліва (%)",selector:{number:{min:0,max:100,step:.5,mode:"box"}}},{name:"y",label:"Y — зверху (%)",selector:{number:{min:0,max:100,step:.5,mode:"box"}}},{name:"width",label:"Ширина картки (%)",selector:{number:{min:.1,max:100,step:.5,mode:"box"}}},{name:"height",label:"Висота картки (%)",selector:{number:{min:.1,max:100,step:.5,mode:"box"}}},{name:"transparent",label:"Прозорий фон цієї картки",selector:{boolean:{}}},{name:"background_transparency",label:"Прозорість фону (0% — непрозорий, 100% — прозорий)",selector:{number:{min:0,max:100,step:5,mode:"slider"}}}];
       position.addEventListener("value-changed",ev=>{ev.stopPropagation();let a=[...cards];a[selected]={...a[selected],...ev.detail.value};this._config={...this._config,cards:a};this._fireChanged()});multi.appendChild(position);
       const editor=document.createElement("hui-card-element-editor");editor.hass=this._hass;editor.lovelace=this._lovelace||{views:[]};editor.value=item.card;editor.addEventListener("config-changed",ev=>{ev.stopPropagation();if(!ev.detail?.config)return;let a=[...cards];a[selected]={...a[selected],card:ev.detail.config};this._config={...this._config,cards:a};this._fireChanged()});multi.appendChild(editor);
     }

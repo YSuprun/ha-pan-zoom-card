@@ -69,12 +69,19 @@ zones:
 | `zones` | `[]` | Independent visual area overlays |
 | `fit_to_screen` | `true` | Fit the whole plan to the available panel on load/resize until manually adjusted |
 | `double_tap_to_fit` | `true` | Double-tap/double-click to restore the full-plan view |
-| `transparent` | `true` | Make overlay card backgrounds, shadows and borders transparent |
-| `background` | `true` | Show the theme card background behind the plan |
 
 ### Card overlay fields
 
 Each entry in `cards[]` has an optional `id`, percentage `x` and `y` coordinates, percentage `width` and `height`, and a native Lovelace `card` configuration. Coordinates are relative to the virtual plan, not the screen.
+
+Optional per-card background settings:
+
+| Field | Default | Description |
+|---|---:|---|
+| `transparent` | `false` | Enable background transparency for this card only |
+| `background_transparency` | `35` | Background transparency from 0% (opaque) to 100% (fully transparent). Applies only when `transparent: true`; card content remains fully opaque. |
+
+The plan canvas itself is always transparent. The surrounding panel background (theme color or dashboard background image) is controlled by Home Assistant's view/panel settings, not by this card.
 
 ### Zone fields
 
