@@ -586,6 +586,7 @@ if (!window.customCards.some((card) => card.type === "pan-zoom-card")) {
     name: "HA Pan Zoom Card",
     description: "Полотно з масштабуванням і переміщенням для будь-якої картки Home Assistant.",
     preview: false,
+    configurable: true,
     documentationURL: "https://github.com/YSuprun/ha-pan-zoom-card"
   });
 }
