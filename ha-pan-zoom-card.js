@@ -101,7 +101,7 @@ class HAPanZoomCard extends HTMLElement {
       if (!this._stage || this._backgroundImageSource !== requestedImage) return;
 
       this._stage.style.backgroundImage = `url("${imageUrl.replace(/["\\\\]/g, "")}")`;
-      this._stage.style.backgroundSize = this.config.image_fit || "cover";
+      this._stage.style.backgroundSize = this.config.image_fit || "contain";
       this._stage.style.backgroundPosition = "center";
       this._stage.style.backgroundRepeat = "no-repeat";
       this._backgroundImagePromise = null;
@@ -435,7 +435,7 @@ class HAPanZoomCardEditor extends HTMLElement {
         (typeof this._config.image === "string" && !this._config.image.startsWith("media-source://")
           ? this._config.image
           : ""),
-      image_fit: this._config.image_fit ?? "cover",
+      image_fit: this._config.image_fit ?? "contain",
       background: this._config.background !== false,
       transparent: this._config.transparent !== false,
       fit_to_screen: this._config.fit_to_screen !== false,
@@ -446,7 +446,7 @@ class HAPanZoomCardEditor extends HTMLElement {
       { name: "height", label: "Висота полотна (px)", selector: { number: { min: 1, max: 10000, mode: "box" } } },
       { name: "image", label: "Фонове зображення з медіатеки", selector: { media: { accept: ["image/*"], image_upload: true } } },
       { name: "image_url", label: "Або URL / шлях /local/...", selector: { text: {} } },
-      { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "cover", label: "Заповнити" }, { value: "contain", label: "Вмістити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
+      { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "contain", label: "Вмістити" }, { value: "cover", label: "Заповнити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
       { name: "background", label: "Показувати фон картки", selector: { boolean: {} } },
       { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } },
       { name: "fit_to_screen", label: "Автоматично вписувати полотно в панель", selector: { boolean: {} } },
