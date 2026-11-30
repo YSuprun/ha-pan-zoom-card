@@ -1,5 +1,6 @@
 class HAPanZoomCard extends HTMLElement {
-  static getConfigElement() {
+  static async getConfigElement() {
+    await customElements.whenDefined("pan-zoom-card-editor");
     return document.createElement("pan-zoom-card-editor");
   }
 
@@ -121,12 +122,7 @@ class HAPanZoomCard extends HTMLElement {
       if (this._lovelace) this._card.lovelace = this._lovelace;
 
       this._stage.appendChild(this._card);
-      if (this.config.image) {
-        this._stage.style.backgroundImage = `url("${String(this.config.image).replace(/["\\\\]/g, "")}")`;
-        this._stage.style.backgroundSize = this.config.image_fit || "cover";
-        this._stage.style.backgroundPosition = "center";
-        this._stage.style.backgroundRepeat = "no-repeat";
-      }
+      await this._applyBackgroundImage();
       this.fit();
     } catch (err) {
       console.error("HAPanZoomCard: card creation failed", err);
@@ -134,9 +130,45 @@ class HAPanZoomCard extends HTMLElement {
     }
   }
 
+  async _applyBackgroundImage() {
+    if (!this._stage) return;
+    const selected = this.config.image;
+    const imageValue = selected && typeof selected === "object"
+      ? selected.media_content_id
+      : selected || this.config.image_url || "";
+
+    if (!imageValue) {
+      this._stage.style.backgroundImage = "";
+      return;
+    }
+
+    let imageUrl = String(imageValue);
+    if (imageUrl.startsWith("media-source://")) {
+      try {
+        if (!this._hass) return;
+        const resolved = await this._hass.callWS({
+          type: "media_source/resolve",
+          media_content_id: imageUrl
+        });
+        imageUrl = resolved.url;
+      } catch (err) {
+        console.warn("HAPanZoomCard: could not resolve background image", err);
+        return;
+      }
+    }
+
+    this._stage.style.backgroundImage = `url("${imageUrl.replace(/["\\\\]/g, "")}")`;
+    this._stage.style.backgroundSize = this.config.image_fit || "cover";
+    this._stage.style.backgroundPosition = "center";
+    this._stage.style.backgroundRepeat = "no-repeat";
+  }
+
   set hass(value) {
     this._hass = value;
     if (this._card) this._card.hass = value;
+    if (this._stage && (this.config.image || this.config.image_url)) {
+      this._applyBackgroundImage();
+    }
   }
 
   set lovelace(value) {
@@ -417,7 +449,15 @@ class HAPanZoomCardEditor extends HTMLElement {
     form.data = {
       width: this._config.width ?? 1920,
       height: this._config.height ?? 1080,
-      image: this._config.image ?? "",
+      image: this._config.image
+        ? (typeof this._config.image === "object"
+            ? this._config.image
+            : { media_content_id: this._config.image, media_content_type: "image" })
+        : undefined,
+      image_url: this._config.image_url ??
+        (typeof this._config.image === "string" && !this._config.image.startsWith("media-source://")
+          ? this._config.image
+          : ""),
       image_fit: this._config.image_fit ?? "cover",
       background: this._config.background !== false,
       transparent: this._config.transparent !== false
@@ -425,14 +465,19 @@ class HAPanZoomCardEditor extends HTMLElement {
     form.schema = [
       { name: "width", label: "Ширина полотна (px)", selector: { number: { min: 1, max: 10000, mode: "box" } } },
       { name: "height", label: "Висота полотна (px)", selector: { number: { min: 1, max: 10000, mode: "box" } } },
-      { name: "image", label: "Фонове зображення (URL або /local/...)", selector: { text: {} } },
+      { name: "image", label: "Фонове зображення з медіатеки", selector: { media: { accept: ["image/*"], image_upload: true } } },
+      { name: "image_url", label: "Або URL / шлях /local/...", selector: { text: {} } },
       { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "cover", label: "Заповнити" }, { value: "contain", label: "Вмістити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
       { name: "background", label: "Показувати фон картки", selector: { boolean: {} } },
       { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } }
     ];
     form.addEventListener("value-changed", ev => {
       ev.stopPropagation();
-      this._config = { ...this._config, ...ev.detail.value };
+      const values = { ...ev.detail.value };
+      if (values.image && typeof values.image === "object") {
+        values.image = values.image.media_content_id || "";
+      }
+      this._config = { ...this._config, ...values };
       this._fireChanged();
     });
 
