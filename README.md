@@ -1,0 +1,1 @@
+# ha-pan-zoom-card
