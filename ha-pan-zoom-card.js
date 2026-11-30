@@ -327,10 +327,15 @@ class HAPanZoomCardEditor extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { ...config };
+    this._config={...config};
+    if(!Array.isArray(this._config.cards)){
+      this._config.cards=this._config.card?[{id:"legacy-card",x:0,y:0,width:100,height:100,card:this._config.card}]:[];
+      delete this._config.card;
+    }
+    if(!Array.isArray(this._config.zones))this._config.zones=[];
+    this._selectedCard=Math.min(this._selectedCard||0,Math.max(0,this._config.cards.length-1));
     this.render();
   }
-
   connectedCallback() {
     this._preloadNativeEditors();
     if (this._config) this.render();
@@ -511,6 +516,7 @@ class HAPanZoomCardEditor extends HTMLElement {
       section.appendChild(editor);
     }
 
+    section.style.display = "none"; // Replaced by the multi-card native editor below.
     this.append(form, section);
 
     const multi=document.createElement("div");multi.style.cssText="margin-top:20px;border-top:1px solid var(--divider-color);padding-top:16px";
