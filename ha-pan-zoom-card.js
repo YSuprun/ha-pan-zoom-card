@@ -592,3 +592,14 @@ if (!window.customCards.some((card) => card.type === "pan-zoom-card")) {
     documentationURL: "https://github.com/YSuprun/ha-pan-zoom-card"
   });
 }
+
+// Register the card in Home Assistant's community card picker.
+window.customCards = window.customCards || [];
+if (!window.customCards.some((card) => card.type === "pan-zoom-card")) {
+  window.customCards.push({
+    type: "pan-zoom-card",
+    name: "HA Pan Zoom Card",
+    description: "Interactive floor plan with movable Lovelace cards and independent zones.",
+    preview: false
+  });
+}
