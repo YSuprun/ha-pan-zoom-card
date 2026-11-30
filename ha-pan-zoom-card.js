@@ -305,21 +305,102 @@ if (!customElements.get("pan-zoom-card")) {
 }
 
 
-// Home Assistant visual configuration editor. The embedded card itself remains
-// editable as YAML, while the card dimensions and appearance use native HA form controls.
+// Home Assistant visual configuration editor.
+// Uses HA's native card picker and native card editor for the embedded card.
 class HAPanZoomCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this._config = {};
+    this._pickerVisible = false;
+    this._preloadStarted = false;
+  }
+
   setConfig(config) {
     this._config = { ...config };
     this.render();
   }
 
   connectedCallback() {
+    this._preloadNativeEditors();
     if (this._config) this.render();
+  }
+
+  async _preloadNativeEditors() {
+    if (this._preloadStarted) return;
+    this._preloadStarted = true;
+    try {
+      const helpers = await window.loadCardHelpers();
+      // Loading HA's built-in stack-card editor registers its native
+      // hui-card-picker and hui-card-element-editor dependencies.
+      helpers.createCardElement({ type: "vertical-stack", cards: [] });
+      await customElements.whenDefined("hui-vertical-stack-card");
+      const stackClass = customElements.get("hui-vertical-stack-card");
+      if (stackClass && stackClass.getConfigElement) {
+        await stackClass.getConfigElement();
+      }
+      await Promise.all([
+        customElements.whenDefined("hui-card-picker"),
+        customElements.whenDefined("hui-card-element-editor")
+      ]);
+      if (this.isConnected) this.render();
+    } catch (err) {
+      console.warn("HAPanZoomCard: could not preload Home Assistant card editor", err);
+    }
+  }
+
+  set hass(value) {
+    this._hass = value;
+    for (const el of this.querySelectorAll("ha-form, hui-card-picker, hui-card-element-editor")) {
+      el.hass = value;
+    }
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  set lovelace(value) {
+    this._lovelace = value;
+    const picker = this.querySelector("hui-card-picker");
+    const editor = this.querySelector("hui-card-element-editor");
+    if (picker) picker.lovelace = value;
+    if (editor) editor.lovelace = value;
+  }
+
+  get lovelace() {
+    return this._lovelace;
+  }
+
+  _fireChanged() {
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      detail: { config: this._config },
+      bubbles: true,
+      composed: true
+    }));
+  }
+
+  _pickCard(ev) {
+    ev.stopPropagation();
+    const card = ev.detail && ev.detail.config;
+    if (!card) return;
+    this._config = { ...this._config, card };
+    this._pickerVisible = false;
+    this._fireChanged();
+    this.render();
+  }
+
+  _innerCardChanged(ev) {
+    ev.stopPropagation();
+    const card = ev.detail && ev.detail.config;
+    if (!card) return;
+    this._config = { ...this._config, card };
+    this._fireChanged();
   }
 
   render() {
     if (!this._config) return;
     this.innerHTML = "";
+
     const form = document.createElement("ha-form");
     form.hass = this._hass;
     form.data = {
@@ -331,54 +412,68 @@ class HAPanZoomCardEditor extends HTMLElement {
       transparent: this._config.transparent !== false
     };
     form.schema = [
-      { name: "width", label: "Роздільна здатність: ширина", selector: { number: { min: 1, max: 10000, mode: "box" } } },
-      { name: "height", label: "Роздільна здатність: висота", selector: { number: { min: 1, max: 10000, mode: "box" } } },
+      { name: "width", label: "Ширина полотна (px)", selector: { number: { min: 1, max: 10000, mode: "box" } } },
+      { name: "height", label: "Висота полотна (px)", selector: { number: { min: 1, max: 10000, mode: "box" } } },
       { name: "image", label: "Фонове зображення (URL або /local/...)", selector: { text: {} } },
       { name: "image_fit", label: "Масштаб фонового зображення", selector: { select: { options: [{ value: "cover", label: "Заповнити" }, { value: "contain", label: "Вмістити" }, { value: "100% 100%", label: "Розтягнути" }] } } },
       { name: "background", label: "Показувати фон картки", selector: { boolean: {} } },
       { name: "transparent", label: "Прозора внутрішня картка", selector: { boolean: {} } }
     ];
-    form.addEventListener("value-changed", (ev) => {
+    form.addEventListener("value-changed", ev => {
       ev.stopPropagation();
       this._config = { ...this._config, ...ev.detail.value };
       this._fireChanged();
     });
 
-    const heading = document.createElement("div");
-    heading.textContent = "Внутрішня картка (YAML)";
-    heading.style.cssText = "font-weight:500;margin:16px 0 8px";
-    const yaml = document.createElement("ha-yaml-editor");
-    yaml.hass = this._hass;
-    yaml.defaultValue = JSON.stringify(this._config.card || { type: "markdown", content: "HA Pan Zoom Card" }, null, 2);
-    yaml.value = yaml.defaultValue;
-    yaml.addEventListener("value-changed", async (ev) => {
-      ev.stopPropagation();
-      try {
-        const helpers = await window.loadCardHelpers();
-        const parsed = await helpers.parseConfig(ev.detail.value);
-        this._config = { ...this._config, card: parsed };
-        this._fireChanged();
-      } catch (err) {
-        console.warn("HAPanZoomCard: inner card YAML is not valid yet", err);
-      }
+    const section = document.createElement("div");
+    section.style.cssText = "margin-top:20px;border-top:1px solid var(--divider-color);padding-top:16px";
+    const title = document.createElement("div");
+    title.textContent = "Внутрішня картка";
+    title.style.cssText = "font-weight:500;margin-bottom:12px";
+    section.appendChild(title);
+
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:12px";
+    const choose = document.createElement("ha-button");
+    choose.textContent = this._config.card ? "Замінити картку" : "Додати картку";
+    choose.addEventListener("click", () => {
+      this._pickerVisible = true;
+      this.render();
     });
-    this.append(form, heading, yaml);
-  }
+    actions.appendChild(choose);
+    if (this._config.card) {
+      const type = document.createElement("span");
+      type.textContent = this._config.card.type || "";
+      type.style.cssText = "color:var(--secondary-text-color)";
+      actions.appendChild(type);
+    }
+    section.appendChild(actions);
 
-  set hass(value) {
-    this._hass = value;
-    const form = this.querySelector("ha-form");
-    const yaml = this.querySelector("ha-yaml-editor");
-    if (form) form.hass = value;
-    if (yaml) yaml.hass = value;
-  }
+    if (this._pickerVisible || !this._config.card) {
+      const picker = document.createElement("hui-card-picker");
+      picker.hass = this._hass;
+      picker.lovelace = this._lovelace || { views: [] };
+      picker.addEventListener("config-changed", ev => this._pickCard(ev));
+      section.appendChild(picker);
+      if (this._pickerVisible && this._config.card) {
+        const cancel = document.createElement("ha-button");
+        cancel.textContent = "Скасувати";
+        cancel.addEventListener("click", () => {
+          this._pickerVisible = false;
+          this.render();
+        });
+        section.appendChild(cancel);
+      }
+    } else {
+      const editor = document.createElement("hui-card-element-editor");
+      editor.hass = this._hass;
+      editor.lovelace = this._lovelace || { views: [] };
+      editor.value = this._config.card;
+      editor.addEventListener("config-changed", ev => this._innerCardChanged(ev));
+      section.appendChild(editor);
+    }
 
-  _fireChanged() {
-    this.dispatchEvent(new CustomEvent("config-changed", {
-      detail: { config: this._config },
-      bubbles: true,
-      composed: true
-    }));
+    this.append(form, section);
   }
 }
 
