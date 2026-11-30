@@ -15,6 +15,9 @@ class HAPanZoomCard extends HTMLElement {
 
   setConfig(config) {
     this.config = config;
+    // setConfig rebuilds the stage, so the background must be applied to the new stage.
+    this._backgroundImageSource = null;
+    this._backgroundImagePromise = null;
     this.W = Number(config.width) || 1920;
     this.H = Number(config.height) || 1080;
     this._background = config.background === false ? "transparent" : "var(--card-background-color, var(--ha-card-background, #fff))";
