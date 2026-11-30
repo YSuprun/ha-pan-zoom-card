@@ -327,6 +327,9 @@ class HAPanZoomCardEditor extends HTMLElement {
     this._config = {};
     this._pickerVisible = false;
     this._preloadStarted = false;
+    this._preloadPromise = null;
+    this._nativeEditorsReady = false;
+    this._pickerVisible = false;
   }
 
   setConfig(config) {
@@ -345,26 +348,24 @@ class HAPanZoomCardEditor extends HTMLElement {
   }
 
   async _preloadNativeEditors() {
-    if (this._preloadStarted) return;
+    if (this._preloadPromise) return this._preloadPromise;
     this._preloadStarted = true;
-    try {
+    this._preloadPromise = (async () => {
       const helpers = await window.loadCardHelpers();
-      // Loading HA's built-in stack-card editor registers its native
-      // hui-card-picker and hui-card-element-editor dependencies.
       helpers.createCardElement({ type: "vertical-stack", cards: [] });
       await customElements.whenDefined("hui-vertical-stack-card");
       const stackClass = customElements.get("hui-vertical-stack-card");
-      if (stackClass && stackClass.getConfigElement) {
-        await stackClass.getConfigElement();
-      }
-      await Promise.all([
-        customElements.whenDefined("hui-card-picker"),
-        customElements.whenDefined("hui-card-element-editor")
-      ]);
+      if (stackClass && stackClass.getConfigElement) await stackClass.getConfigElement();
+      await Promise.all([customElements.whenDefined("hui-card-picker"), customElements.whenDefined("hui-card-element-editor")]);
+      this._nativeEditorsReady = true;
       if (this.isConnected) this.render();
-    } catch (err) {
-      console.warn("HAPanZoomCard: could not preload Home Assistant card editor", err);
-    }
+      return true;
+    })().catch(err => {
+      this._nativeEditorsReady = false;
+      console.error("HAPanZoomCard: failed to load Home Assistant native card picker/editor", err);
+      return false;
+    });
+    return this._preloadPromise;
   }
 
   set hass(value) {
@@ -526,8 +527,36 @@ class HAPanZoomCardEditor extends HTMLElement {
     const head=document.createElement("div");head.textContent="Картки на плані";head.style.cssText="font-weight:600;margin-bottom:10px";multi.appendChild(head);
     const cards=Array.isArray(this._config.cards)?this._config.cards:[];let selected=Math.max(0,Math.min(this._selectedCard||0,cards.length-1));
     const add=document.createElement("button");add.type="button";add.textContent="＋ Додати картку";add.style.cssText="padding:8px 12px;background:var(--primary-color);color:var(--text-primary-color);border:0;border-radius:6px";
-    add.addEventListener("click",()=>{const picker=document.createElement("hui-card-picker");picker.hass=this._hass;picker.lovelace=this._lovelace||{views:[]};picker.addEventListener("config-changed",ev=>{ev.stopPropagation();let c=ev.detail?.config;if(!c)return;let a=[...cards,{id:"card-"+Date.now().toString(36),x:5,y:5,width:25,height:20,card:c}];this._selectedCard=a.length-1;this._config={...this._config,cards:a};this._fireChanged();this.render()});multi.appendChild(picker)});
+    add.disabled=!this._nativeEditorsReady;
+    add.title=this._nativeEditorsReady?"Додати картку":"Завантаження штатного редактора Home Assistant…";
+    add.addEventListener("click",async()=>{
+      const ready=await this._preloadNativeEditors();
+      if(!ready||!customElements.get("hui-card-picker")){console.error("HAPanZoomCard: hui-card-picker is not available");return}
+      this._pickerVisible=true;this.render();
+    });
     multi.appendChild(add);
+    if(this._pickerVisible){
+      const picker=document.createElement("hui-card-picker");
+      picker.hass=this._hass;
+      picker.lovelace=this._lovelace||{views:[]};
+      picker.addEventListener("config-changed",ev=>{
+        ev.stopPropagation();
+        const cfg=ev.detail?.config;
+        if(!cfg)return;
+        const next=[...(this._config.cards||[]),{id:"card-"+Date.now().toString(36),x:5,y:5,width:25,height:20,card:cfg}];
+        this._selectedCard=next.length-1;
+        this._pickerVisible=false;
+        this._config={...this._config,cards:next};
+        this._fireChanged();
+        this.render();
+      });
+      multi.appendChild(picker);
+      const cancel=document.createElement("button");
+      cancel.type="button";cancel.textContent="Скасувати";
+      cancel.style.cssText="margin-top:8px;padding:7px 12px;border:1px solid var(--divider-color);border-radius:6px;background:var(--card-background-color);color:var(--primary-text-color)";
+      cancel.addEventListener("click",()=>{this._pickerVisible=false;this.render()});
+      multi.appendChild(cancel);
+    }
     if(cards.length){
       const select=document.createElement("select");select.style.cssText="padding:8px;margin:8px";cards.forEach((c,i)=>{let o=document.createElement("option");o.value=i;o.textContent=(i+1)+". "+(c.card?.type||c.id);select.appendChild(o)});select.value=selected;select.addEventListener("change",()=>{this._selectedCard=Number(select.value);this.render()});multi.appendChild(select);
       const remove=document.createElement("button");remove.type="button";remove.textContent="Видалити";remove.style.cssText=add.style.cssText;remove.addEventListener("click",()=>{let a=[...cards];a.splice(selected,1);this._config={...this._config,cards:a};this._selectedCard=Math.max(0,selected-1);this._fireChanged();this.render()});multi.appendChild(remove);
