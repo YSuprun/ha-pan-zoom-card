@@ -5,7 +5,6 @@ class HAPanZoomCard extends HTMLElement {
 
   static getStubConfig() {
     return {
-      type: "custom:pan-zoom-card",
       width: 1920,
       height: 1080,
       transparent: true,
@@ -383,4 +382,15 @@ class HAPanZoomCardEditor extends HTMLElement {
 
 if (!customElements.get("pan-zoom-card-editor")) {
   customElements.define("pan-zoom-card-editor", HAPanZoomCardEditor);
+}
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((card) => card.type === "pan-zoom-card")) {
+  window.customCards.push({
+    type: "pan-zoom-card",
+    name: "HA Pan Zoom Card",
+    description: "Полотно з масштабуванням і переміщенням для будь-якої картки Home Assistant.",
+    preview: false,
+    documentationURL: "https://github.com/YSuprun/ha-pan-zoom-card"
+  });
 }
