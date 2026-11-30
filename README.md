@@ -40,11 +40,14 @@ card:
 | `height` | `1080` | Virtual canvas height in pixels |
 | `background` | `true` | Show the theme card background behind the canvas |
 | `transparent` | `true` | Make the embedded card background, shadow and border transparent |
+| `fit_to_screen` | `true` | Fit the canvas to the available panel area on load and resize until the user zooms or pans | 
+| `double_tap_to_fit` | `true` | Double-tap/double-click the canvas to restore the full-canvas view |
 | `image` | — | Optional background image URL or Home Assistant `/local/...` path |
 | `image_fit` | `cover` | Background image sizing: `cover`, `contain`, or `100% 100%` |
 | `card` | required | Any Lovelace card configuration to display inside the canvas |
 
 ## Gestures
 
-- Touch: drag to pan and use two fingers to zoom.
-- Mouse: use the wheel to zoom; Ctrl + drag or middle-button drag to pan.
+- Touch: drag to pan and use two fingers to zoom. Double-tap to fit the full canvas again.
+- Mouse: use the wheel to zoom; Ctrl + drag or middle-button drag to pan. Double-click to fit the full canvas again.
+- With `fit_to_screen` enabled, the canvas stays fitted when the panel resizes until the user manually zooms or pans.
